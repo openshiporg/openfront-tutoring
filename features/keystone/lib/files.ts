@@ -15,6 +15,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
 import { loadActor, can, canAt, type Actor } from './actor'
+import { uploadDir } from './storage'
 
 const notFound = () => new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } })
 
@@ -71,7 +72,7 @@ export async function serveFile(context: any, request: Request, parts: string[])
     const url = await context.sudo().files('my_files').getUrl(filename)
     return new Response(null, { status: 302, headers: { location: url, 'cache-control': 'private, no-store' } })
   }
-  const file = path.join(process.cwd(), 'uploads/files', filename)
+  const file = path.join(uploadDir('file'), filename)
   const info = await stat(file).catch(() => null)
   if (!info?.isFile()) return notFound()
   const shown = filename.replace(/^[A-Za-z0-9_-]{10,}-/, '').replace(/["\r\n]/g, '')

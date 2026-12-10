@@ -160,6 +160,9 @@ export type Settlement = { status: string; paymentId: string | null; parked: str
 
 /** Apply a PaymentIntent read from Stripe. Safe to call any number of times, from any route. */
 export async function settlePaymentIntent(prisma: any, pi: PaymentIntent, source: string): Promise<Settlement> {
+  // Provider HTTP and credential reads must not hold the settlement transaction open.
+  const cardLabel = pi.status === 'succeeded' && pi.payment_method
+    ? await paymentMethodLabel(prisma, pi.payment_method) : 'Saved card'
   return transaction(prisma, async (tx) => {
     const byId = await tx.paymentSession.findFirst({ where: { providerPaymentId: pi.id } })
     const session = byId ?? (pi.metadata?.paymentSessionId ? await tx.paymentSession.findUnique({ where: { id: pi.metadata.paymentSessionId } }) : null)
@@ -221,22 +224,23 @@ export async function settlePaymentIntent(prisma: any, pi: PaymentIntent, source
     }
     // Save the card for off-session billing when the guardian asked to.
     const metadata = (current.metadata ?? {}) as Record<string, unknown>
-    if (metadata.saveCard && pi.payment_method && current.familyId) await saveCardReference(tx, prisma, current.familyId, pi.payment_method)
+    if (metadata.saveCard && pi.payment_method && current.familyId) await saveCardReference(tx, prisma, current.familyId, pi.payment_method, cardLabel)
     return { status: 'captured', paymentId: payment.id, parked: null, invoiceStatus, paymentSessionId: current.id }
   })
 }
 
-/** Stores only the provider reference and a label (never card data). */
-export async function saveCardReference(tx: Tx, prisma: any, familyId: string, paymentMethodId: string, label?: string) {
-  let display = label ?? ''
-  if (!display) {
-    try {
-      const keys = await stripeKeys(prisma)
-      const pm = await stripe.retrievePaymentMethod(keys, paymentMethodId)
-      display = pm.card ? `${pm.card.brand.toUpperCase()} •••• ${pm.card.last4} (${String(pm.card.exp_month).padStart(2, '0')}/${String(pm.card.exp_year).slice(-2)})` : 'Saved card'
-    } catch { display = 'Saved card' }
-  }
-  await tx.family.update({ where: { id: familyId }, data: { defaultPaymentMethodId: paymentMethodId, defaultPaymentMethodLabel: display } })
+/** Resolve display metadata before opening a database transaction. */
+export async function paymentMethodLabel(prisma: any, paymentMethodId: string) {
+  try {
+    const keys = await stripeKeys(prisma)
+    const pm = await stripe.retrievePaymentMethod(keys, paymentMethodId)
+    return pm.card ? `${pm.card.brand.toUpperCase()} •••• ${pm.card.last4} (${String(pm.card.exp_month).padStart(2, '0')}/${String(pm.card.exp_year).slice(-2)})` : 'Saved card'
+  } catch { return 'Saved card' }
+}
+
+/** Stores only the provider reference and a label (never card data). No external I/O. */
+export async function saveCardReference(tx: Tx, _prisma: any, familyId: string, paymentMethodId: string, label = 'Saved card') {
+  await tx.family.update({ where: { id: familyId }, data: { defaultPaymentMethodId: paymentMethodId, defaultPaymentMethodLabel: label } })
 }
 
 /** Server-side read and settle (the "complete" step after the browser confirms). */

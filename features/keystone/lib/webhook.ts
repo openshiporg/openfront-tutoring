@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { verifyStripeSignature, type PaymentIntent, type SetupIntent } from '../../integrations/payment/stripe'
-import { stripeKeys, settlePaymentIntent, saveCardReference } from './payments'
+import { stripeKeys, settlePaymentIntent, saveCardReference, paymentMethodLabel } from './payments'
 import { transaction, recordChange } from './command'
 
 export type WebhookOutcome = { status: number; body: { success: boolean; outcome: string } }
@@ -61,12 +61,13 @@ export async function settleSetupIntent(prisma: any, si: SetupIntent) {
   if (si.status !== 'succeeded' || !si.payment_method) return si.status
   const session = await prisma.paymentSession.findFirst({ where: { providerPaymentId: si.id, purpose: 'setup' } })
   if (!session?.familyId) return 'ignored: unknown setup intent'
+  const label = await paymentMethodLabel(prisma, si.payment_method as string)
   await transaction(prisma, async (tx) => {
     const current = await tx.paymentSession.findUnique({ where: { id: session.id } })
     if (current.status === 'captured') return
     await tx.paymentSession.updateMany({ where: { id: session.id, status: current.status }, data: { status: 'captured', capturedAt: new Date() } })
     await recordChange(tx, { type: 'PaymentSession', id: session.id, from: current.status, to: 'captured', reason: 'setup_intent.succeeded' })
-    await saveCardReference(tx, prisma, session.familyId, si.payment_method as string)
+    await saveCardReference(tx, prisma, session.familyId, si.payment_method as string, label)
   })
   return 'card_saved'
 }

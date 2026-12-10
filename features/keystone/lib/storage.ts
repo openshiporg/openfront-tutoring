@@ -1,8 +1,12 @@
-/**
- * File storage (§8): S3-compatible when S3_BUCKET_NAME is set, otherwise local
- * disk under public/uploads so uploads work with no setup. Railway buckets reject
- * path-style requests (Barbershop s3-storage.ts), so storageapi.dev is virtual-hosted.
- */
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+
+/** Server-owned root: mount UPLOAD_DIR outside the release directory in production. */
+export function uploadDir(type: 'image' | 'file') {
+  return path.resolve(process.env.UPLOAD_DIR || 'uploads', type === 'image' ? 'images' : 'files')
+}
+
+/** S3-compatible storage or mounted disk; private documents always require authorization. */
 export function s3ForcePathStyle(endpoint?: string): boolean {
   let hostname = ''
   try {
@@ -27,11 +31,11 @@ function store(type: 'image' | 'file', folder: string) {
       forcePathStyle: s3ForcePathStyle(S3_ENDPOINT),
     }
   }
-  // Images (photos, logos) are public. Files (CVs, credentials, report attachments) are
-  // kept outside public/ and served by /api/files, which checks the signed-in staff user.
-  return type === 'image'
-    ? { kind: 'local' as const, type, storagePath: 'public/uploads/images', serverRoute: null, generateUrl: (path: string) => `/uploads/images${path}` }
-    : { kind: 'local' as const, type, storagePath: 'uploads/files', serverRoute: null, generateUrl: (path: string) => `/api/files${path}` }
+  const storagePath = uploadDir(type)
+  mkdirSync(storagePath, { recursive: true })
+  return { kind: 'local' as const, type, storagePath, serverRoute: null,
+    generateUrl: (file: string) => `${type === 'image' ? '/uploads/images' : '/api/files'}${file}` }
+
 }
 
 export function storageConfig() {
