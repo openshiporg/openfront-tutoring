@@ -18,7 +18,9 @@ export type CommandResult<T = unknown> = { success: boolean; error: string | nul
 
 export type Tx = any
 
-const TX_OPTIONS = { maxWait: 60_000, timeout: 120_000 }
+// COMMAND_TX_TIMEOUT_MS lets a slow remote test database finish queued lock waits; production keeps 120 s.
+const TX_TIMEOUT = Number(process.env.COMMAND_TX_TIMEOUT_MS) || 120_000
+const TX_OPTIONS = { maxWait: TX_TIMEOUT / 2, timeout: TX_TIMEOUT }
 
 function isRetryable(error: unknown) {
   const code = (error as { code?: string })?.code

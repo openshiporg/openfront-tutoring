@@ -51,7 +51,7 @@ export async function family(prisma: any, roles: Record<string, string>, student
 /** A grant written through the real ledger (grant entry included). */
 export async function grant(prisma: any, input: { familyId: string; studentId?: string; programId?: string | null; minutes: number; kind?: string; expiresAt?: Date | null; unlimited?: boolean; weeklyCap?: number }) {
   const { createGrant } = await import('../../features/keystone/lib/ledger')
-  return prisma.$transaction((tx: any) => createGrant(tx, { kind: 'package', ...input } as any))
+  return prisma.$transaction((tx: any) => createGrant(tx, { kind: 'package', ...input } as any), { maxWait: 60_000, timeout: 120_000 })
 }
 
 export function as(context: any, userId: string) {

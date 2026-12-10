@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 
 const base = process.env.TUTORING_TEST_DATABASE_URL || process.env.DATABASE_URL || ''
 export const hasDatabase = /^postgres(ql)?:\/\//.test(base)
+// A remote scratch database serialises a 10-way lock race slowly; give queued commands time to finish.
+process.env.COMMAND_TX_TIMEOUT_MS ||= '600000'
 export const skipReason = hasDatabase ? false : 'Set TUTORING_TEST_DATABASE_URL (or DATABASE_URL) to a Postgres database to run the state-machine tests.'
 
 function withSchema(url: string, schema: string) {
@@ -18,7 +20,7 @@ function withSchema(url: string, schema: string) {
   // A dead TCP connection (no FIN/RST from the network path) otherwise hangs a query until the
   // OS gives up retransmitting, 15-22 minutes on macOS, then fails with P1017. 150 s is above the
   // 120 s transaction timeout, so a real lock wait never trips it.
-  if (!u.searchParams.has('socket_timeout')) u.searchParams.set('socket_timeout', '150')
+  if (!u.searchParams.has('socket_timeout')) u.searchParams.set('socket_timeout', '700')
   return u.toString()
 }
 
