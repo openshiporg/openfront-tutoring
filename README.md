@@ -1,163 +1,62 @@
-# Next.js + KeystoneJS Starter
+# Openfront Tutoring
 
-A modern full-stack application combining Next.js 15 with KeystoneJS 6, featuring admin dashboard implementation and sophisticated role-based permissions.
+Back office and storefront for a tutoring centre: families enrol students in programmes, pay by card or at the desk, book weekly seats, tutors hold sessions and mark attendance, and the owner sees money, credit and tutor pay.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fjunaid33%2Fnext-keystone-starter%2F&stores=[{"type"%3A"postgres"}])
+Next.js 16 + Keystone 6 (Prisma 6.5, Postgres). Not public yet; it needs a live box (see Deploying).
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/TK5wC1?referralCode=I_tWSs)
+## The main workflow (all of it is tested against real Postgres and Stripe test keys)
 
-## Architecture Overview
+1. **Enrol:** guardian picks a programme, plan or package and a weekly series (`startEnrolmentCheckout`). An invoice and a pending enrolment are written first.
+2. **Pay:** Stripe card (test card 4242 on test keys) via a PaymentSession, or cash/cheque/transfer recorded by front desk (`recordOfflinePayment`). Paying fulfils the invoice once: enrolment goes active, membership credit is granted, the next 4 weekly seats are booked.
+3. **Session held:** the session's tutor marks attendance (`markAttendance`); credit is debited and a pay line accrues for the tutor.
+4. **Money:** owner sees invoices, payments, refunds (`refundPayment`), credit notes, reconciliation and payroll runs.
 
-This project features a **modern admin architecture** with:
+Walk it: `tests/day-walk.test.ts` (prints the record ids).
 
-- **Backend**: KeystoneJS 6 providing GraphQL API, authentication, and database operations
-- **Frontend**: Custom Next.js admin dashboard with enhanced UI components
-- **Image Support**: S3-compatible image storage and management 
+## Where things live
 
-## Tech Stack
+| What | Where |
+|---|---|
+| Lists (models) | `features/keystone/models/*.ts` (people, catalogue, learning, operations, money, identity) |
+| Commands (every status change) | `features/keystone/mutations/*.ts`, built on `features/keystone/lib/command.ts` (`runCommand`: one transaction, idempotency key, actor loaded from DB, `after` hook for side effects) |
+| Domain rules | `features/keystone/lib/` (`booking`, `ledger`, `enrolment`, `invoices`, `payments`, `webhook`, `schedule`, `pay`, `fees`, `files`, `storage`) |
+| Roles and permissions | `features/keystone/access.ts`, `lib/roles.ts`, `lib/actor.ts` (`canAt(actor, flag, locationId)`) |
+| Stripe adapter | `features/integrations/payment/stripe.ts` (REST, idempotency keys, no card data stored) |
+| Back office UI | `app/dashboard/(admin)/platform/*` thin pages over `features/platform/*` slices |
+| Storefront | `app/(storefront)`, `features/storefront` |
+| Webhooks | `app/api/payment-webhooks/[providerCode]` |
+| Files | `app/api/files/[...path]` (private, checks the user), `app/uploads/images/[filename]` (public images only) |
 
-### Frontend
-- **Next.js 15** with App Router
-- **React 19** with TypeScript
-- **Radix UI** primitives for accessible components
-- **Tailwind CSS 4** for styling
-- **Remix Icons** (@remixicon/react) for icons
-- **SWR** for client-side data fetching
-- **TipTap** for rich text editing
-- **React Hook Form** for form management
-- **Zod** for schema validation
+## Rules to keep when adding a feature
 
-### Backend
-- **KeystoneJS 6** for GraphQL API and admin interface
-- **Prisma ORM** for database operations
-- **GraphQL Yoga** for GraphQL server
-- **PostgreSQL** database
-- **S3-compatible storage** for image management
+- A new status change is a command in `mutations/` using `runCommand`, `transition`/`cas` and `recordChange` (ChangeEvent). Never update status from the UI.
+- Money is integer minor units. Write the local fact first, call Stripe outside any DB transaction, trust only a server-side read of the PaymentIntent. Never put provider HTTP inside `transaction(...)` (it holds the lock and expires after 120 s).
+- Register what a paid invoice does with `registerFulfilment(kind, fn)` (see `lib/enrolment.ts`); it runs exactly once.
+- Check permissions with `canAt` per location, not a role name.
+- Add a test in `tests/` next to the nearest one.
 
-### Key Features
-- **Role-based access control** with granular permissions
-- **Dynamic field controllers** with conditional behavior
-- **Rich text editing** with document fields
-- **Relationship management** with inline editing capabilities
-- **Image upload and management** with S3 storage
-- **Inline create/edit components** for seamless UX
-- **Advanced filtering system** for all field types
-- **Responsive design** with mobile support
+## Run, migrate, test
 
-## Getting Started
-
-### Prerequisites
-- Node.js 18+ 
-- PostgreSQL database
-
-### Setup
-
-1. **Clone and install dependencies:**
-   ```bash
-   git clone https://github.com/junaid33/next-keystone-starter
-   cd next-keystone-starter
-   npm install
-   ```
-
-2. **Configure environment variables:**
-   ```bash
-   cp env.example .env
-   ```
-   
-   Update `.env` with your database configuration:
-   ```env
-   DATABASE_URL=postgresql://username:password@localhost:5432/database_name
-   SESSION_SECRET=your-super-secret-session-key-change-this-in-production
-   ```
-
-3. **Start development server:**
-   ```bash
-   npm run dev
-   ```
-
-   This will:
-   - Build KeystoneJS schema
-   - Run database migrations
-   - Start Next.js development server with Turbopack
-
-4. **Access the application:**
-   - Frontend: [http://localhost:3000](http://localhost:3000)
-   - Dashboard: [http://localhost:3000/dashboard](http://localhost:3000/dashboard)
-   - GraphQL API: [http://localhost:3000/api/graphql](http://localhost:3000/api/graphql)
-
-## Development Commands
-
-- `npm run dev` - Build Keystone + migrate + start Next.js dev server
-- `npm run build` - Build Keystone + migrate + build Next.js for production
-- `npm run migrate:gen` - Generate and apply new database migrations
-- `npm run migrate` - Deploy existing migrations to database
-- `npm run lint` - Run ESLint
-
-## API Endpoints
-
-### GraphQL API
-- **Endpoint**: `/api/graphql`
-- **Features**: Full CRUD operations, relationships, authentication
-- **Playground**: Available in development mode
-
-## Data Models
-
-### Core Models
-- **User** - Authentication and user management
-- **Role** - Role-based access control
-- **Todo** - Example content model with relationships
-- **TodoImage** - Image management for Todo items with S3 storage
-
-### Permission System
-Sophisticated role-based permissions including:
-- `canAccessDashboard`, `canManagePeople`, `canManageRoles`
-- `canCreateTodos`, `canManageAllTodos`
-- `canSeeOtherPeople`, `canEditOtherPeople`
-
-## Project Structure
-
-```
-├── app/                    # Next.js App Router
-│   ├── api/
-│   │   └── graphql.ts     # GraphQL API endpoint
-│   └── dashboard/         # Admin dashboard pages
-├── features/
-│   ├── keystone/          # Backend configuration
-│   │   ├── models/        # Keystone list definitions
-│   │   ├── access.ts      # Permission logic
-│   │   └── mutations/     # Custom GraphQL mutations
-│   └── dashboard/         # Admin interface implementation
-│       ├── actions/       # Server actions
-│       ├── components/    # Reusable UI components
-│       ├── screens/       # Page-level components
-│       └── views/         # Field type implementations
-├── keystone.ts            # KeystoneJS configuration
-└── schema.prisma          # Database schema
+```bash
+npm run dev          # keystone build, prisma migrate deploy, next dev
+npm run build        # same, then next build
+npm run migrate:gen -- --name <name>   # new migration (use the scratch database; see the openfront-prisma-migrations skill)
+npm test             # real Postgres: set DATABASE_URL (a scratch database); payments tests also need STRIPE_SECRET_KEY (sk_test_), STRIPE_WEBHOOK_SECRET
 ```
 
-## Development Notes
+On a slow remote database run test files one at a time (`node --import tsx --test tests/booking.test.ts`); tests set `COMMAND_TX_TIMEOUT_MS=600000` themselves.
 
-- **GraphQL endpoint** available at `/api/graphql`
-- **Field implementations** follow KeystoneJS controller patterns
-- **Permission checks** are integrated throughout the UI layer
-- **Server actions** used for data mutations in dashboard components
-- **Inline editing** components provide seamless UX for relationship management
-- **Image uploads** configured for S3-compatible storage
-- **Advanced filtering** supports all field types including documents, JSON, and images
+## Settings
 
-## Deployment
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres |
+| `SESSION_SECRET` | **Must be set on any live box**; the code falls back to a testing string |
+| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments (or the owner enters them in Settings → Payments). Test keys on demo boxes |
+| `UPLOAD_DIR` | Where uploads are stored on disk (default `./uploads`); mount a persistent volume here |
+| `S3_BUCKET_NAME`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_ENDPOINT` | Optional object storage instead of disk |
+| `SMTP_*`, `SMTP_STORE_LINK` | Email (password links, confirmations); without SMTP the notice is logged as failed, nothing breaks |
 
-The application can be deployed to any platform supporting Node.js and PostgreSQL:
+## Deploying
 
-1. Set up PostgreSQL database
-2. Configure environment variables
-3. Run `npm run build`
-4. Run `npm start`
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run tests and linting
-5. Submit a pull request
+Needs a live box with a Postgres, a persistent `UPLOAD_DIR`, `SESSION_SECRET` and Stripe keys. `docker/` holds a Dockerfile and notes. Hosting is not created by this repo.
