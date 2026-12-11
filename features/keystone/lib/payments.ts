@@ -252,6 +252,27 @@ export async function refreshPaymentSession(prisma: any, paymentSessionId: strin
   return settlePaymentIntent(prisma, pi, 'confirm')
 }
 
+/**
+ * Settles card payments whose webhook never arrived (or that have no webhook endpoint at all): every
+ * pending PaymentSession with a PaymentIntent, from two minutes to seven days old, is read back from
+ * Stripe and settled by the same code path as the webhook. Safe to repeat.
+ */
+export async function reconcilePendingPayments(prisma: any, now = new Date()) {
+  const sessions = await prisma.paymentSession.findMany({
+    where: { status: { in: ['pending', 'processing'] }, providerPaymentId: { not: '' }, createdAt: { lte: new Date(now.getTime() - 2 * 60_000), gte: new Date(now.getTime() - 7 * 24 * 3_600_000) } },
+    select: { id: true }, take: 200, orderBy: { createdAt: 'asc' },
+  })
+  const out = { checked: sessions.length, captured: 0, failed: 0, errors: 0 }
+  for (const s of sessions) {
+    try {
+      const r = await refreshPaymentSession(prisma, s.id)
+      if (r.status === 'captured') out.captured += 1
+      else if (r.status === 'failed') out.failed += 1
+    } catch (error) { out.errors += 1; console.error('reconcile payment failed', s.id, (error as Error)?.message) }
+  }
+  return out
+}
+
 // ------------------------------------------------------------------ refunds
 /** Inside a transaction: reserve the refund with a guarded update (sum ≤ captured), write Refund requested. */
 export async function requestRefund(tx: Tx, input: { paymentId: string; amount: number; reason: string; actorId?: string | null; key: string }) {

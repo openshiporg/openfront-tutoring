@@ -216,3 +216,21 @@ test('front desk records cash and cheque; credit note; void only without payment
   assert.equal(sp.status, 'active')
   assert.equal(sp.grants[0].minutesAvailable, 600)
 })
+
+test('guardian pays by card and closes the tab, no webhook: the daily reconcile settles it once', { skip: skipReason }, async () => {
+  const c = await catalogue()
+  const f = await family(prisma, c.roles, 1, 'Closed')
+  const r = (await gql(ctx, f.guardian.id, CHECKOUT, { p: c.program.id, pl: c.plan.id, l: c.location.id, s: [c.series.id], sid: f.students[0].id, k: `closed-${Date.now()}` })).startEnrolmentCheckout
+  assert.equal(r.success, true, r.error)
+  await confirmWithTestCard(r.data.paymentSessionId)
+  const { reconcilePendingPayments } = await import('../features/keystone/lib/payments')
+  const now = new Date(Date.now() + 3 * 60_000)
+  const first = await reconcilePendingPayments(prisma, now)
+  assert.ok(first.captured >= 1, JSON.stringify(first))
+  const inv = await prisma.invoice.findUnique({ where: { id: r.data.invoiceId } })
+  assert.equal(inv.status, 'paid')
+  assert.equal((await prisma.enrollment.findUnique({ where: { id: r.id } })).status, 'active')
+  assert.equal(await prisma.booking.count({ where: { enrollmentId: r.id, status: 'booked' } }), 4)
+  await reconcilePendingPayments(prisma, now)
+  assert.equal(await prisma.payment.count({ where: { invoiceId: r.data.invoiceId } }), 1, 'money applied once')
+})

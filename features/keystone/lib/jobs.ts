@@ -115,6 +115,7 @@ export async function runDailyJobs(prisma: any, now = new Date()) {
   if (!got[0]?.ok) return { skipped: 'another run is in progress' }
   try {
     await step('sessions', () => generateAll(prisma, now))
+    await step('payments', async () => (await import('./payments')).reconcilePendingPayments(prisma, now))
     await step('billing', async () => {
       const r = await runMembershipBilling(prisma, now)
       return r.reduce((acc: Record<string, number>, x) => ({ ...acc, [x.outcome]: (acc[x.outcome] ?? 0) + 1 }), {})
