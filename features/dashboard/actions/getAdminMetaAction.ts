@@ -19,13 +19,16 @@ const getCachedAdminMeta = cache(async (): Promise<KeystoneResponse<any>> => {
           adminMeta {
             lists {
               key
-              itemQueryName
-              listQueryName
+              graphql {
+                names {
+                  itemQueryName
+                  listQueryName
+                }
+              }
               initialSort {
                 field
                 direction
               }
-              initialFilter
               path
               label
               singular
@@ -37,7 +40,6 @@ const getCachedAdminMeta = cache(async (): Promise<KeystoneResponse<any>> => {
               labelField
               isSingleton
               isHidden
-              hideNavigation
               hideCreate
               hideDelete
 
@@ -56,17 +58,13 @@ const getCachedAdminMeta = cache(async (): Promise<KeystoneResponse<any>> => {
                 isNonNull
                 createView {
                   fieldMode
-                  fieldPosition
-                  isRequired
                 }
                 itemView {
                   fieldMode
                   fieldPosition
-                  isRequired
                 }
                 listView {
                   fieldMode
-                  fieldPosition
                 }
               }
 
@@ -101,10 +99,27 @@ const getCachedAdminMeta = cache(async (): Promise<KeystoneResponse<any>> => {
 
   // Enhance all lists with gqlNames before returning
   const enhancedLists = adminMeta.lists.map((list: any) => {
-    const gqlNames = getGraphQLNames(list.key, { plural: list.plural, listQueryName: list.listQueryName })
+    const gqlNames = getGraphQLNames(list.key, { plural: list.plural, listQueryName: list.graphql?.names?.listQueryName })
+
+    // This Keystone version has no initialFilter, hideNavigation or isRequired in admin meta:
+    // isRequired comes from the field's own validation, hideNavigation is isHidden.
+    const fields = (list.fields ?? []).map((f: any) => {
+      const required = Boolean(f.fieldMeta?.validation?.isRequired)
+      return {
+        ...f,
+        createView: { ...f.createView, fieldPosition: null, isRequired: required },
+        itemView: { ...f.itemView, isRequired: required },
+        listView: { ...f.listView, fieldPosition: null },
+      }
+    })
 
     return {
       ...list,
+      fields,
+      initialFilter: {},
+      hideNavigation: Boolean(list.isHidden),
+      itemQueryName: list.graphql?.names?.itemQueryName,
+      listQueryName: list.graphql?.names?.listQueryName,
       gqlNames,
       graphql: {
         names: gqlNames
