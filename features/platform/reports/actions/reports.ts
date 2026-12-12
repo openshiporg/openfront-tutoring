@@ -1,7 +1,7 @@
 'use server'
 
 import { getAuthHeaders } from '@/features/dashboard/lib/cookies'
-import { getGraphQLEndpoint } from '@/features/dashboard/lib/getBaseUrl'
+import { getServerGraphQLTarget } from '@/features/dashboard/lib/getBaseUrl'
 
 export type ReportRow = {
   locationId: string | null; name: string; revenue: number; activeStudents: number
@@ -29,7 +29,8 @@ export type Reports = {
  */
 export async function getReports(input: { from: string; to: string; locationId?: string | null }): Promise<{ ok: true; data: Reports } | { ok: false; error: string }> {
   try {
-    const res = await fetch(await getGraphQLEndpoint(), {
+    const target = await getServerGraphQLTarget()
+    const res = await (target.fetch ?? fetch)(target.endpoint, {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json', ...((await getAuthHeaders()) || {}) },
       body: JSON.stringify({

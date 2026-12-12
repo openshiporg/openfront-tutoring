@@ -12,7 +12,7 @@ import {
   isListType,
   isInputObjectType,
 } from 'graphql';
-import { getBaseUrl } from '@/features/dashboard/lib/getBaseUrl';
+import { getServerGraphQLTarget } from '@/features/dashboard/lib/getBaseUrl';
 import { keystoneContext } from '@/features/keystone/context';
 import { authorizeMcpRequest } from '@/features/keystone/mcp-oauth/http';
 
@@ -28,8 +28,8 @@ function getSimpleTypeName(type: any): string {
 }
 
 // Execute GraphQL query as the caller: their session cookie, or their MCP OAuth bearer token
-async function executeGraphQL(query: string, graphqlEndpoint: string, auth: Record<string, string>): Promise<any> {
-  const response = await fetch(graphqlEndpoint, {
+async function executeGraphQL(query: string, graphqlEndpoint: string, auth: Record<string, string>, send: typeof fetch = fetch): Promise<any> {
+  const response = await send(graphqlEndpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -46,8 +46,8 @@ async function executeGraphQL(query: string, graphqlEndpoint: string, auth: Reco
 }
 
 // Get GraphQL schema from introspection
-async function getGraphQLSchema(graphqlEndpoint: string, auth: Record<string, string>): Promise<GraphQLSchema> {
-  const response = await fetch(graphqlEndpoint, {
+async function getGraphQLSchema(graphqlEndpoint: string, auth: Record<string, string>, send: typeof fetch = fetch): Promise<GraphQLSchema> {
+  const response = await send(graphqlEndpoint, {
     method: 'POST',
     headers: { 
       'Content-Type': 'application/json',
@@ -76,8 +76,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
     const { transport } = await params;
     
     // Construct GraphQL endpoint
-    const baseUrl = await getBaseUrl();
-    const graphqlEndpoint = `${baseUrl}/api/graphql`;
+    // Own GraphQL goes over loopback with the caller's signed address (the public host when PORT is unknown)
+    const { endpoint: graphqlEndpoint, fetch: graphqlFetch } = await getServerGraphQLTarget(request.headers);
+    const send: typeof fetch = graphqlFetch ?? fetch;
     
     // Parse the JSON-RPC request
     const body = await request.json();
@@ -94,7 +95,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
     }
 
     // Get the GraphQL schema
-    const schema = await getGraphQLSchema(graphqlEndpoint, auth);
+    const schema = await getGraphQLSchema(graphqlEndpoint, auth, send);
     
     // Handle the request based on method
     if (body.method === 'initialize') {
@@ -374,7 +375,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the query
-          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth, send);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -627,7 +628,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth, send);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -666,7 +667,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth, send);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -704,7 +705,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth, send);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -857,7 +858,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the search query
-          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth, send);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',

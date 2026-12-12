@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
-import { getGraphQLEndpoint } from "@/features/dashboard/lib/getBaseUrl";
+import { getServerGraphQLTarget } from "@/features/dashboard/lib/getBaseUrl";
 import { GraphQLClient } from 'graphql-request';
 import { safeErrorSummary, sanitizeDashboardRedirect } from './lib/security';
 import { isDashboardRoute, publicSignUpsAllowed } from './lib/authFlow';
@@ -8,9 +8,10 @@ import { isDashboardRoute, publicSignUpsAllowed } from './lib/authFlow';
 const basePath = "/dashboard";
 
 // Create a GraphQL client for middleware with explicit headers
-async function createMiddlewareGraphQLClient(headers: Record<string, string>): Promise<GraphQLClient> {
-  const endpoint = await getGraphQLEndpoint();
+async function createMiddlewareGraphQLClient(headers: Record<string, string>, source?: Headers): Promise<GraphQLClient> {
+  const { endpoint, fetch } = await getServerGraphQLTarget(source);
   return new GraphQLClient(endpoint, {
+    fetch,
     credentials: 'include',
     redirect: 'error',
     headers,
@@ -30,7 +31,7 @@ export async function checkInitStatus(request: NextRequest) {
   };
 
   try {
-    const client = await createMiddlewareGraphQLClient(headers);
+    const client = await createMiddlewareGraphQLClient(headers, request.headers);
     const data = await client.request(query) as { redirectToInit: boolean };
     return data.redirectToInit;
   } catch (error) {
@@ -60,7 +61,7 @@ export async function getAuthenticatedUser(request: NextRequest) {
   };
 
   try {
-    const client = await createMiddlewareGraphQLClient(headers);
+    const client = await createMiddlewareGraphQLClient(headers, request.headers);
     const data = await client.request(query) as { 
       authenticatedItem: any; 
       redirectToInit: boolean 

@@ -1,5 +1,5 @@
 import { getAuthHeaders } from '@/features/dashboard/lib/cookies'
-import { getGraphQLEndpoint } from '@/features/dashboard/lib/getBaseUrl'
+import { getServerGraphQLTarget } from '@/features/dashboard/lib/getBaseUrl'
 
 /**
  * Server-side GraphQL as the signed-in staff member (their session cookie), so list access
@@ -23,7 +23,8 @@ function readable(err: any): { error: string; forbidden: boolean } {
 
 export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<Result<T>> {
   try {
-    const res = await fetch(await getGraphQLEndpoint(), {
+    const target = await getServerGraphQLTarget()
+    const res = await (target.fetch ?? fetch)(target.endpoint, {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json', ...((await getAuthHeaders()) || {}) },
       body: JSON.stringify({ query, variables }),
