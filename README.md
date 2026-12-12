@@ -2,7 +2,17 @@
 
 Back office and storefront for a tutoring centre: families enrol students in programmes, pay by card or at the desk, book weekly seats, tutors hold sessions and mark attendance, and the owner sees money, credit and tutor pay.
 
-Next.js 16 + Keystone 6 (Prisma 6.5, Postgres). Not public yet; it needs a live box (see Deploying).
+Next.js 16 + Keystone 6 (Prisma 6.5, Postgres). Live demo below.
+
+## Demo
+
+| | |
+|---|---|
+| **Product** | [Openfront Tutoring](https://openship.org/products/openfront-tutoring) |
+| **Storefront** | [tutoring.openship.org](https://tutoring.openship.org) |
+| **Dashboard** | [tutoring.openship.org/dashboard](https://tutoring.openship.org/dashboard) |
+| **User** | `tutoring@openship.org` |
+| **Password** | `qaCWukTbm5bQyJGYA98QleGq22vr_JT_TE4` |
 
 ## The main workflow (all of it is tested against real Postgres and Stripe test keys)
 
