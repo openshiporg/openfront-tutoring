@@ -41,6 +41,9 @@ test('day walk: enrol and pay (guardian) → cash top-up (front desk) → sessio
   assert.equal(done.data.enrollmentStatus, 'active')
   assert.equal(done.data.bookedSeats, 4)
   const invoice = await prisma.invoice.findUnique({ where: { id: r.data.invoiceId } })
+  const notice = await prisma.notificationLog.findFirst({ where: { template: 'enrolment_confirmed', relatedId: r.id } })
+  assert.equal(notice?.recipient, f.guardian.email, 'enrolment confirmation goes to the family (billing email, else guardian)')
+  assert.equal(notice.status, 'queued')
   say('guardian enrol+card 4242: enrolment', r.id); say('guardian invoice (paid)', `${invoice.number} ${invoice.id}`)
   say('guardian PaymentSession (captured)', ps.id)
 

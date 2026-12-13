@@ -13,6 +13,7 @@ import { bookSeat } from './booking'
 import { generateSessions } from './schedule'
 import { registerFulfilment } from './payments'
 import { getSettings, DAY } from './settings'
+import { queueEmail } from './notify'
 
 type Tx = any
 export const OPEN_ENROLMENT = ['pending_payment', 'pending_match', 'matched', 'active', 'paused'] as const
@@ -206,7 +207,8 @@ registerFulfilment('enrolment', async (tx, invoice, f) => {
     await recordChange(tx, { type: 'Lead', id: lead.id, from: lead.status, to: 'enrolled', reason: 'enrolment paid' })
   }
   if (e.planId) await tx.learningPlan.updateMany({ where: { id: e.planId, status: { in: ['proposed', 'accepted'] } }, data: { status: 'active' } })
-  await tx.notificationLog.create({ data: { recipient: '', template: 'enrolment_confirmed', subject: `Enrolment confirmed: ${e.program?.name ?? ''}`, relatedType: 'Enrollment', relatedId: e.id, status: 'queued' } })
+  const fam = await tx.family.findUnique({ where: { id: e.familyId }, select: { billingEmail: true, guardians: { select: { email: true }, take: 1 } } })
+  await queueEmail(tx, { to: fam?.billingEmail || fam?.guardians[0]?.email || '', template: 'enrolment_confirmed', subject: `Enrolment confirmed: ${e.program?.name ?? ''}`, relatedType: 'Enrollment', relatedId: e.id })
   await tx.invoice.update({ where: { id: invoice.id }, data: { fulfilment: { ...f, bookedSeats: seats.booked, missedSeats: seats.missed } } })
 })
 

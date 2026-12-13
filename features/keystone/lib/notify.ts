@@ -18,6 +18,8 @@ const BODIES: Record<string, (subject: string, link: string) => string> = {
 
 export async function deliverQueued(prisma: any, limit = 50) {
   const host = process.env.SMTP_HOST
+  // A row with no address can never send; fail it so it does not hold a place in the queue.
+  await prisma.notificationLog.updateMany({ where: { status: 'queued', channel: 'email', recipient: '' }, data: { status: 'failed', error: 'No email address on file.' } })
   const rows = await prisma.notificationLog.findMany({ where: { status: 'queued', channel: 'email' }, orderBy: { createdAt: 'asc' }, take: limit })
   if (!rows.length) return { sent: 0, failed: 0, waiting: 0 }
   if (!host) {
@@ -31,7 +33,6 @@ export async function deliverQueued(prisma: any, limit = 50) {
   let sent = 0
   let failed = 0
   for (const r of rows) {
-    if (!r.recipient) continue
     try {
       await transport.sendMail({ from, to: r.recipient, subject: r.subject, text: (BODIES[r.template] ?? BODIES.default)(r.subject, link) })
       await prisma.notificationLog.update({ where: { id: r.id }, data: { status: 'sent', sentAt: new Date(), error: '' } })
