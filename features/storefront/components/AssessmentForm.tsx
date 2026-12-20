@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useEffect, useMemo, useState, useTransition } from 'react'
+import { useActionState, useEffect, useMemo, useState } from 'react'
 import { bookAssessmentAction, loadAssessmentSlots, type ActionState } from '../lib/actions'
 import { SlotPicker, type Slot } from './SlotPicker'
 import { ArrowRight } from './icons'
@@ -27,11 +27,13 @@ export function AssessmentForm({ programs, levels, currency, initial, viewer, st
   const modes = program?.deliveryModes ?? []
   const initialLocation = program?.locations.find((l) => l.slug === initial.location)
   const [where, setWhere] = useState<string>(initialLocation ? `in_centre:${initialLocation.id}` : '')
-  const [slots, setSlots] = useState<{ list: Slot[]; timezone: string; reason?: string } | null>(null)
-  const [slotError, setSlotError] = useState<string | null>(null)
+  const [availability, setAvailability] = useState<{
+    scope: string
+    slots: { list: Slot[]; timezone: string; reason?: string } | null
+    error: string | null
+  } | null>(null)
   const [slot, setSlot] = useState('')
   const [weekOffset, setWeekOffset] = useState(0)
-  const [loading, startLoading] = useTransition()
   const [studentChoice, setStudentChoice] = useState(students[0]?.id ?? 'new')
   const [state, action, pending] = useActionState(bookAssessmentAction, initialState)
 
@@ -52,24 +54,43 @@ export function AssessmentForm({ programs, levels, currency, initial, viewer, st
 
   const [mode, locationId] = where ? (where.split(':') as [string, string]) : ['', '']
 
+  // Hide the previous selection during the render before the effect runs.
+  const scope = program && whereOptions.some((option) => option.value === where)
+    ? JSON.stringify([programId, mode, locationId, weekOffset]) : null
+  const current = availability?.scope === scope ? availability : null
+  const slots = current?.slots
+  const slotError = current?.error
+  const loading = scope !== null && !current
+
   useEffect(() => {
     setSlot('')
-    setSlots(null)
-    setSlotError(null)
-    if (!programId || !mode) return
+    setAvailability(null)
+    if (!scope) return
+    let cancelled = false
     const from = new Date(Date.now() + weekOffset * 7 * 86_400_000).toISOString()
-    startLoading(async () => {
-      const r = await loadAssessmentSlots(programId, mode, locationId || null, from)
-      if (!r.value) { setSlotError(r.error || 'Times could not load.'); return }
-      setSlots({ list: r.value.slots ?? [], timezone: r.value.timezone, reason: r.value.reason })
-    })
-  }, [programId, mode, locationId, weekOffset])
+    async function load(key: string) {
+      try {
+        const r = await loadAssessmentSlots(programId, mode, locationId || null, from)
+        if (cancelled) return
+        if (!Array.isArray(r.value?.slots)) {
+          setAvailability({ scope: key, slots: null, error: r.error || 'Times could not load.' })
+          return
+        }
+        setAvailability({ scope: key, slots: { list: r.value.slots, timezone: r.value.timezone, reason: r.value.reason }, error: null })
+      } catch {
+        if (!cancelled) setAvailability({ scope: key, slots: null, error: 'Times could not load.' })
+      }
+    }
+    void load(scope)
+    return () => { cancelled = true }
+  }, [scope, programId, mode, locationId, weekOffset])
 
-  const [startsAt, tutorId] = slot ? slot.split('|') : ['', '']
-  const chosen = slots?.list.find((s) => s.startsAt === startsAt && s.tutorId === tutorId)
+  const chosen = slots?.list.find((s) => `${s.startsAt}|${s.tutorId}` === slot)
+  const startsAt = chosen?.startsAt ?? ''
+  const tutorId = chosen?.tutorId ?? ''
   const fee = program?.assessmentFee ?? 0
   const signInHref = `/account/sign-in?next=${encodeURIComponent(`/assessment${program ? `?program=${program.slug}` : ''}`)}`
-  const step = !program ? 1 : !mode ? 2 : !slot ? 3 : 4
+  const step = !program ? 1 : !mode ? 2 : !chosen ? 3 : 4
 
   return (
     <form action={action} className="bp-grid-2">
