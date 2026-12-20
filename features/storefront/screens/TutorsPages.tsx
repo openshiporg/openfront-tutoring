@@ -19,7 +19,7 @@ export async function TutorsPage({ searchParams }: { searchParams: SP }) {
       <PageHead title="Our tutors" lead="Every tutor is interviewed, background-checked and trained in our teaching approach." />
       <section className="bp-body">
         <div className="bp-wrap">
-          <form className="bp-filters" method="get" action="/tutors">
+          <form key={JSON.stringify(filter)} className="bp-filters" method="get" action="/tutors">
             <label className="bp-field"><span>Subject</span>
               <select className="bp-select" name="subject" defaultValue={filter.subject}>
                 <option value="">All subjects</option>

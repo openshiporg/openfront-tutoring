@@ -15,6 +15,8 @@ export default async function ProgramsPage({ searchParams }: { searchParams: SP 
   const programs: any[] = result.value?.programs ?? []
   const subjects: any[] = result.value?.subjects ?? []
   const levels: any[] = result.value?.levels ?? []
+  // The directory accepts level IDs as well as names; the GET form submits names.
+  const selectedLevel = levels.find(level => level.id === filter.level)?.name ?? filter.level
   const filtered = Boolean(filter.subject || filter.level || filter.mode)
 
   return (
@@ -22,7 +24,7 @@ export default async function ProgramsPage({ searchParams }: { searchParams: SP 
       <PageHead title="Programs" lead="Test prep, tutoring and small-group classes. Filter by subject, grade and how you want to learn." />
       <section className="bp-body">
         <div className="bp-wrap">
-          <form className="bp-filters" method="get" action="/programs">
+          <form key={JSON.stringify(filter)} className="bp-filters" method="get" action="/programs">
             <label className="bp-field"><span>Subject</span>
               <select className="bp-select" name="subject" defaultValue={filter.subject}>
                 <option value="">All subjects</option>
@@ -30,7 +32,7 @@ export default async function ProgramsPage({ searchParams }: { searchParams: SP 
               </select>
             </label>
             <label className="bp-field"><span>Grade or exam</span>
-              <select className="bp-select" name="level" defaultValue={filter.level}>
+              <select className="bp-select" name="level" defaultValue={selectedLevel}>
                 <option value="">Any</option>
                 {levels.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
               </select>
