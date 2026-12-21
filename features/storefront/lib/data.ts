@@ -20,7 +20,15 @@ export async function getTutors(filter: Record<string, string | undefined> = {})
   const r = await gql<{ storefrontTutors: any }>('query($f:JSON){ storefrontTutors(filter:$f) }', { f: clean })
   return { value: r.data?.storefrontTutors ?? null, error: r.error }
 }
-export const getTutor = cache(async (slug: string) => (await gql<{ storefrontTutor: any }>('query($s:String!){ storefrontTutor(slug:$s) }', { s: slug })).data?.storefrontTutor ?? null)
+// Only an explicit null without a GraphQL error confirms a missing public profile.
+export const getTutor = cache(async (slug: string) => {
+  const result = await gql<{ storefrontTutor: any }>('query($s:String!){ storefrontTutor(slug:$s) }', { s: slug })
+  const tutor = result.data?.storefrontTutor
+  if (result.error != null) return undefined
+  if (tutor === null) return null
+  if (typeof tutor?.displayName !== 'string' || ![tutor.subjects, tutor.programs, tutor.reviews, tutor.locations, tutor.deliveryModes].every(Array.isArray)) return undefined
+  return tutor
+})
 export async function getPricing() {
   const r = await gql<{ storefrontPricing: any }>('{ storefrontPricing }')
   return { value: r.data?.storefrontPricing ?? null, error: r.error }

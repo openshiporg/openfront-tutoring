@@ -12,7 +12,12 @@ export async function TutorsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
   const filter = { subject: one(sp.subject), location: one(sp.location), mode: one(sp.mode) }
   const result = await getTutors(filter)
-  const tutors: any[] = result.value?.tutors ?? []
+  if (result.error != null || !Array.isArray(result.value?.tutors)) {
+    return <><PageHead title="Our tutors" /><section className="bp-body"><div className="bp-wrap">
+      <LoadError message="The tutor directory could not load." />
+    </div></section></>
+  }
+  const tutors: any[] = result.value.tutors
   const filtered = Boolean(filter.subject || filter.location || filter.mode)
   return (
     <>
@@ -41,7 +46,7 @@ export async function TutorsPage({ searchParams }: { searchParams: SP }) {
             <button className="bp-btn is-dark" type="submit">Show tutors</button>
             {filtered ? <Link className="bp-btn is-link" href="/tutors">Clear filters</Link> : null}
           </form>
-          {result.error && !result.value ? <LoadError message={result.error} /> : tutors.length ? (
+          {tutors.length ? (
             <div className="bp-people">{tutors.map((t) => <TutorCard key={t.id} t={t} />)}</div>
           ) : (
             <Empty title={filtered ? 'No tutor matches those filters' : 'Tutor profiles are coming soon'}>
@@ -57,7 +62,12 @@ export async function TutorsPage({ searchParams }: { searchParams: SP }) {
 export async function TutorPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const [business, t] = await Promise.all([getBusiness(), getTutor(slug)])
-  if (!t) notFound()
+  if (t === undefined) {
+    return <><PageHead title="Tutor profile unavailable" crumbs={[{ href: '/tutors', label: 'Tutors' }]} />
+      <section className="bp-body"><div className="bp-wrap"><LoadError message="The tutor profile could not load." /></div></section>
+    </>
+  }
+  if (t === null) notFound()
   const currency = business?.currency || 'USD'
   return (
     <>
