@@ -2,8 +2,8 @@
 import { Input } from '@/components/ui/input'
 import { DrawerForm, Field } from '@/features/platform/lib/forms'
 import { sendMatchOffer, withdrawMatchOffer } from '../actions/matching'
-export function SendOffer({ enrollmentId, tutorId }: { enrollmentId: string; tutorId: string }) {
-  return <DrawerForm trigger="Send offer" title="Send tutor offer" description="Uses the fitting preferred times shown here. The tutor must accept before sessions are booked." action={sendMatchOffer}>
+export function SendOffer({ enrollmentId, tutorId, student }: { enrollmentId: string; tutorId: string; student?: string }) {
+  return <DrawerForm trigger="Send offer" title="Send tutor offer" description={`${student ? `For ${student}. ` : ''}Uses the fitting preferred times shown here. The tutor must accept before sessions are booked.`} action={sendMatchOffer}>
     <input type="hidden" name="enrollmentId" value={enrollmentId} /><input type="hidden" name="tutorId" value={tutorId} /><input type="hidden" name="idempotencyKey" value={crypto.randomUUID()} />
   </DrawerForm>
 }
