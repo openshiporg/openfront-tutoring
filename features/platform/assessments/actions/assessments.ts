@@ -5,7 +5,7 @@ export async function getAssessments() {
   return gql<{ assessments: any[]; students: any[]; programs: any[]; tutors: any[]; locations: any[] }>(`query {
     assessments(orderBy: [{ scheduledAt: desc }], take: 200) { id status scheduledAt kind mode summary student { id firstName lastName } family { id name } program { name } assessor { displayName } results { skill score maxScore } }
     students(take: 200) { id firstName lastName family { id name } }
-    programs(where: { status: { equals: "active" } }, take: 100) { id name }
+    programs(where: { status: { equals: "published" } }, take: 100) { id name }
     tutors(where: { status: { equals: "active" } }, take: 100) { id displayName }
     locations(where: { status: { equals: "active" } }, take: 100) { id name }
   }`)
